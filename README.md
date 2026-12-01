@@ -1,31 +1,18 @@
 # PitchLab (built on Pitch Perfect)
 
-PitchLab extends Pitch Perfect with a deterministic investor-rehearsal workflow:
-Gemini records the transcript and candidate claims, while backend code validates
-each quoted excerpt and numeric claim, determines which required pitch topics are
-missing, and selects one investor-style question from the first missing topic.
-The existing free-form pitch chat remains available separately.
+PitchLab adds code-owned claim validation, pitch-topic coverage, and deterministic
+investor-question selection to Pitch Perfect. Athulya owns this workflow; Shreya
+owns the next stage: a scored response-evaluation rubric and feedback.
 
-## Starting point and recorded demo
+Start with the key-free transcript demo at `/demo`. It replays a clearly labeled
+synthetic adversarial fixture, and accepts your own transcript using conservative
+rule-based extraction. It needs neither Gemini nor MongoDB. Video analysis retains
+the upstream Gemini and MongoDB integration.
 
-The upstream base is
-[Navya-Mittal/Pitch_Perfect-Multimodal_AI_Pitch_Coach](https://github.com/Navya-Mittal/Pitch_Perfect-Multimodal_AI_Pitch_Coach)
-at commit `3d08be5b849b8c8fe230c8ebdae87c4d61bd0e4f` (2026-08-18).
-The original MIT license is retained.
-
-Run the app and open `/demo` to replay the frozen structured-response fixture for a pitch
-that omits its revenue model. The replay does not call Gemini, demonstrates the
-generated question and verified excerpts, and shows fabricated claims being
-rejected. The same fixture is used by the backend unit tests:
-
-```bash
-cd backend
-python -m unittest discover -s tests
-```
-
-For a live pitch, configure `GEMINI_API_KEY` as described below and upload a
-video. The analysis now stores a transcript and typed candidate claims alongside
-the original presentation scorecard.
+See [setup, verification, API contract, and partner handoff](docs/HANDOFF.md).
+The upstream MIT-licensed base is commit
+`3d08be5b849b8c8fe230c8ebdae87c4d61bd0e4f` (`pitch-perfect-base`).
+Live Gemini execution has not been verified in this implementation session.
 
 ---
 
@@ -57,19 +44,9 @@ The fastest way to see this work is the Colab notebook — it doesn't need the r
 
 ## Running the full app locally
 
-```bash
-# Backend
-cd backend
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # add your GEMINI_API_KEY
-uvicorn main:app --reload --port 8000
-
-# Frontend (separate terminal)
-cd frontend
-npm install
-npm run dev
-```
+Use the credential-free setup in [the handoff](docs/HANDOFF.md). For live video,
+start MongoDB and provide `GEMINI_API_KEY` through the SOPS/`with-secrets` workflow
+described there. Do not store real keys in plaintext environment files.
 
 Visit `localhost:5173`, upload a video, and it'll hit the local backend end-to-end.
 

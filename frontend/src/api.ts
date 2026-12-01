@@ -26,6 +26,14 @@ export interface PitchClaim {
 }
 
 export interface InvestorRehearsal {
+  schema_version: number;
+  selection_reason: string;
+  coverage: {
+    topic: string;
+    label: string;
+    status: "detected" | "not_detected";
+    evidence: string[];
+  }[];
   topic: string;
   topic_label: string;
   question: string;
@@ -38,11 +46,16 @@ export interface DemoInvestorRehearsal extends InvestorRehearsal {
   transcript: string;
 }
 
-export async function analyzeFile(file: File): Promise<{ session_id: string; scorecard: Scorecard }> {
+export async function analyzeFile(
+  file: File,
+): Promise<{ session_id: string; scorecard: Scorecard }> {
   const form = new FormData();
   form.append("file", file);
 
-  const res = await fetch(`${API_BASE}/analyze`, { method: "POST", body: form });
+  const res = await fetch(`${API_BASE}/analyze`, {
+    method: "POST",
+    body: form,
+  });
   if (!res.ok) throw new Error((await res.json()).detail || "Analysis failed");
   return res.json();
 }
@@ -59,7 +72,10 @@ export async function getSharedSession(sessionId: string) {
   return res.json();
 }
 
-export async function askPitch(sessionId: string, question: string): Promise<{ answer: string }> {
+export async function askPitch(
+  sessionId: string,
+  question: string,
+): Promise<{ answer: string }> {
   const res = await fetch(`${API_BASE}/chat/${sessionId}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -69,7 +85,9 @@ export async function askPitch(sessionId: string, question: string): Promise<{ a
   return res.json();
 }
 
-export async function getInvestorQuestion(sessionId: string): Promise<InvestorRehearsal> {
+export async function getInvestorQuestion(
+  sessionId: string,
+): Promise<InvestorRehearsal> {
   const res = await fetch(`${API_BASE}/investor-question/${sessionId}`);
   if (!res.ok) {
     const body = await res.json();
@@ -80,6 +98,20 @@ export async function getInvestorQuestion(sessionId: string): Promise<InvestorRe
 
 export async function getDemoInvestorQuestion(): Promise<DemoInvestorRehearsal> {
   const res = await fetch(`${API_BASE}/demo/investor-question`);
-  if (!res.ok) throw new Error("Could not load the recorded investor-question demo");
+  if (!res.ok)
+    throw new Error("Could not load the recorded investor-question demo");
+  return res.json();
+}
+
+export async function analyzeTranscript(
+  transcript: string,
+): Promise<DemoInvestorRehearsal> {
+  const res = await fetch(`${API_BASE}/rehearsal/transcript`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ transcript }),
+  });
+  if (!res.ok)
+    throw new Error("Transcript analysis failed. Enter 1–20,000 characters.");
   return res.json();
 }
