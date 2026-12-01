@@ -3,15 +3,15 @@ Wraps all Gemini calls. The schema/prompt here are copy-identical to the
 Colab notebook (../notebook/Pitch_Perfect_Gemini_Prototype.ipynb) — prototype
 prompt changes there first since iteration is faster, then sync back here.
 """
-import os
-import time
+
 import json
+import os
 import tempfile
+import time
 
 from google import genai
 from google.genai import types
 from google.genai.errors import ServerError
-
 from pitch_questions import REQUIRED_TOPICS
 
 MODEL = "gemini-2.5-flash"
@@ -48,7 +48,9 @@ def _generate_with_retry(client, **kwargs):
                 last_error = e
                 if "503" in str(e) or "UNAVAILABLE" in str(e):
                     wait = 5 * (attempt + 1)  # 5s, 10s, 15s
-                    print(f"{model} 503 (attempt {attempt + 1}/3), retrying in {wait}s...")
+                    print(
+                        f"{model} 503 (attempt {attempt + 1}/3), retrying in {wait}s..."
+                    )
                     time.sleep(wait)
                     continue
                 raise
@@ -73,7 +75,10 @@ SCORECARD_SCHEMA = {
                         "type": "STRING",
                         "enum": list(REQUIRED_TOPICS),
                     },
-                    "text": {"type": "STRING"},
+                    "text": {
+                        "type": "STRING",
+                        "description": "Exact excerpt of evidence; no paraphrasing.",
+                    },
                     "evidence": {
                         "type": "STRING",
                         "description": "An exact, contiguous excerpt from transcript.",
@@ -89,7 +94,13 @@ SCORECARD_SCHEMA = {
                 "properties": {
                     "name": {
                         "type": "STRING",
-                        "enum": ["Clarity", "Pacing", "Technical Depth", "Storytelling", "Slide Quality"],
+                        "enum": [
+                            "Clarity",
+                            "Pacing",
+                            "Technical Depth",
+                            "Storytelling",
+                            "Slide Quality",
+                        ],
                     },
                     "score": {"type": "INTEGER", "description": "Score from 1-10"},
                     "critiques": {
@@ -117,7 +128,7 @@ SCORECARD_PROMPT = """You are an expert hackathon/pitch coach reviewing a studen
 
 Listen to the full video and transcribe the spoken pitch verbatim. Extract factual claims
 that are explicitly stated, assigning each to the closest topic: problem, solution,
-target_market, business_model, traction, or competition. Each claim's evidence must be
+target_market, business_model, traction, or competition. Each claim's text must be an exact excerpt of its evidence. Each claim's evidence must be
 an exact, contiguous excerpt from your transcript. Do not infer missing details, and do
 not add numbers to a claim unless that exact number appears in its evidence.
 
@@ -179,7 +190,7 @@ def ask_pitch_question(file_uri: str, scorecard: dict, question: str) -> str:
     # re-sending the full video — video re-processing took 30-60s+ per question,
     # this takes a few seconds since it's text-only.
     grounding_prompt = f"""You already watched this person's pitch video and produced this scorecard:
-{json.dumps({k: v for k, v in scorecard.items() if not k.startswith('_')})}
+{json.dumps({k: v for k, v in scorecard.items() if not k.startswith("_")})}
 
 Answer the user's question using ONLY the scorecard above — its scores, critiques, and timestamps. If asked to predict interviewer questions, ground them in the specific critiques and timestamps already noted in the scorecard.
 

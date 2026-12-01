@@ -3,7 +3,7 @@
   "claims": [
     {
       "topic": "problem",
-      "text": "Students waste time searching for available study rooms.",
+      "text": "University students often waste time searching for open study rooms.",
       "evidence": "University students often waste time searching for open study rooms."
     },
     {
@@ -13,12 +13,12 @@
     },
     {
       "topic": "target_market",
-      "text": "The initial customers are universities with large commuter populations.",
+      "text": "We will first target universities with large commuter populations.",
       "evidence": "We will first target universities with large commuter populations."
     },
     {
       "topic": "traction",
-      "text": "The prototype has been tried by 20 students.",
+      "text": "Our prototype has been tried by 20 students.",
       "evidence": "Our prototype has been tried by 20 students."
     },
     {
@@ -36,5 +36,9 @@
       "text": "Students do not have enough quiet places to study.",
       "evidence": "Students have no quiet places to study."
     }
-  ]
+  ],
+  "provenance": {
+    "kind": "synthetic",
+    "description": "Hand-authored model-shaped fixture with deliberate invalid claims; not a captured Gemini response."
+  }
 }

@@ -53,14 +53,26 @@ def _number_tokens(text: str) -> set[str]:
     return tokens
 
 
-def _excerpt_is_present(transcript: str, excerpt: str) -> bool:
-    if excerpt in transcript:
-        return True
-    return _normalize_whitespace(excerpt) in _normalize_whitespace(transcript)
+# Conservative coverage rules: not detected does not prove absence.
+_TOPIC_PATTERNS = {
+    "problem": r"\b(problem|struggle|waste|difficulty|pain|lack)\w*\b",
+    "solution": r"\b(our (app|product|platform)|\w+ shows|we (build|offer|provide)|solution)\b",
+    "target_market": r"\b(target|customers? are|designed for|serve)\w*\b",
+    "business_model": r"\b(charge|subscription|revenue|pay|pricing|sell|commission)\w*\b",
+    "traction": r"\b(tried|pilot|users|signed up|paying customers|tested)\b",
+    "competition": r"\b(competitor|unlike|alternative|compared|differentiat)\w*\b",
+}
 
 
-def _normalize_whitespace(text: str) -> str:
-    return " ".join(text.split())
+def extract_claims(transcript: str) -> list[PitchClaim]:
+    """Offline fallback: extract exact sentences matching explicit topic rules."""
+    claims = []
+    for match in re.finditer(r".+?(?:[.!?](?=\s|$)|\n|$)", transcript, re.DOTALL):
+        sentence = match.group().strip()
+        for topic, pattern in _TOPIC_PATTERNS.items():
+            if re.search(pattern, sentence, re.IGNORECASE):
+                claims.append({"topic": topic, "text": sentence, "evidence": sentence})
+    return claims
 
 
 def build_investor_rehearsal(transcript: str, claims: Any) -> dict[str, Any]:
@@ -72,7 +84,9 @@ def build_investor_rehearsal(transcript: str, claims: Any) -> dict[str, Any]:
 
     for index, claim in enumerate(claims):
         if not isinstance(claim, dict):
-            rejected_claims.append({"index": index, "reason": "Claim must be an object."})
+            rejected_claims.append(
+                {"index": index, "reason": "Claim must be an object."}
+            )
             continue
 
         topic = claim.get("topic")
@@ -84,27 +98,48 @@ def build_investor_rehearsal(transcript: str, claims: Any) -> dict[str, Any]:
             reason = "Claim text is missing."
         elif not isinstance(evidence, str) or not evidence.strip():
             reason = "Claim evidence is missing."
-        elif not _excerpt_is_present(transcript, evidence.strip()):
+        elif evidence.strip() not in transcript:
             reason = "Cited excerpt does not occur in the transcript."
         elif _number_tokens(text) - _number_tokens(evidence):
             reason = "Claim contains a number that is not present in its cited excerpt."
+        elif text.strip() not in evidence.strip():
+            reason = "Claim text must be an exact excerpt of evidence; paraphrases need human review."
+        elif not re.search(_TOPIC_PATTERNS[topic], evidence, re.IGNORECASE):
+            reason = "Cited excerpt does not match the topic coverage rule."
         else:
-            accepted_claims.append({
-                "topic": topic,
-                "text": text.strip(),
-                "evidence": evidence.strip(),
-            })
+            accepted_claims.append(
+                {
+                    "topic": topic,
+                    "text": text.strip(),
+                    "evidence": evidence.strip(),
+                }
+            )
             continue
 
         rejected_claims.append({"index": index, "reason": reason})
 
     covered_topics = {claim["topic"] for claim in accepted_claims}
-    missing_topics = [
-        topic for topic in REQUIRED_TOPICS if topic not in covered_topics
-    ]
+    missing_topics = [topic for topic in REQUIRED_TOPICS if topic not in covered_topics]
     question_topic = missing_topics[0] if missing_topics else "competition"
 
     return {
+        "schema_version": 1,
+        "coverage": [
+            {
+                "topic": topic,
+                "label": label,
+                "status": "detected" if topic in covered_topics else "not_detected",
+                "evidence": [
+                    c["evidence"] for c in accepted_claims if c["topic"] == topic
+                ],
+            }
+            for topic, label in REQUIRED_TOPICS.items()
+        ],
+        "selection_reason": (
+            "First topic without validated evidence in framework priority order."
+            if missing_topics
+            else "All framework topics detected; probe competitive advantage."
+        ),
         "topic": question_topic,
         "topic_label": REQUIRED_TOPICS[question_topic],
         "question": _QUESTIONS[question_topic],

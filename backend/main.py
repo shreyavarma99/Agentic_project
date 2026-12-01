@@ -12,23 +12,23 @@ Run locally:
 
 Deploy: see ../README.md for the Cloud Run steps.
 """
+
 from dotenv import load_dotenv
+
 load_dotenv()
 
+import json
 import os
 import uuid
-import json
 from pathlib import Path
-from typing import Optional
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-
-from gemini_service import analyze_pitch, ask_pitch_question
-from pitch_questions import build_investor_rehearsal
-from storage import upload_to_gcs, save_locally
 from db import get_db
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from gemini_service import analyze_pitch, ask_pitch_question
+from pitch_questions import build_investor_rehearsal, extract_claims
+from pydantic import BaseModel, Field, field_validator
+from storage import save_locally, upload_to_gcs
 
 app = FastAPI(title="Pitch Perfect API")
 
@@ -47,6 +47,26 @@ class ChatRequest(BaseModel):
     question: str
 
 
+class TranscriptRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=20000)
+
+    @field_validator("transcript")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Transcript must contain text")
+        return value
+
+
+@app.post("/api/rehearsal/transcript")
+def transcript_rehearsal(req: TranscriptRequest):
+    """Stateless, key-free fallback; response is the answer-evaluator handoff."""
+    return {
+        "transcript": req.transcript,
+        **build_investor_rehearsal(req.transcript, extract_claims(req.transcript)),
+    }
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -59,7 +79,10 @@ async def analyze(file: UploadFile = File(...)):
     raw_bytes = await file.read()
 
     if len(raw_bytes) > 200 * 1024 * 1024:  # 200MB guardrail
-        raise HTTPException(status_code=413, detail="File too large. Keep uploads under 200MB (~3min video).")
+        raise HTTPException(
+            status_code=413,
+            detail="File too large. Keep uploads under 200MB (~3min video).",
+        )
 
     # Persist the raw file (GCS in prod, local disk in dev) so /api/chat can re-ground later.
     if USE_GCS:
@@ -73,13 +96,15 @@ async def analyze(file: UploadFile = File(...)):
         raise HTTPException(status_code=502, detail=f"Gemini analysis failed: {e}")
 
     db = get_db()
-    db.sessions.insert_one({
-        "_id": session_id,
-        "filename": file.filename,
-        "file_uri": file_uri,
-        "scorecard": scorecard,
-        "chat_history": [],
-    })
+    db.sessions.insert_one(
+        {
+            "_id": session_id,
+            "filename": file.filename,
+            "file_uri": file_uri,
+            "scorecard": scorecard,
+            "chat_history": [],
+        }
+    )
 
     return {"session_id": session_id, "scorecard": scorecard}
 

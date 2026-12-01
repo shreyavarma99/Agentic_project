@@ -1,0 +1,15 @@
+# Local dependencies and generated output
+.venv/
+venv/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+*.tsbuildinfo
+# Local configuration, uploads, and scratch
+.env
+.env.*
+!.env.example
+uploads/
+.DS_Store
