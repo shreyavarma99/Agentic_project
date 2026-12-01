@@ -1,4 +1,4 @@
-"""Exercise actual HTTP validation and routes without Gemini or MongoDB."""
+"""Exercise actual HTTP validation and routes without Claude or MongoDB."""
 
 import json
 import os
@@ -31,8 +31,8 @@ class RehearsalApiTests(unittest.TestCase):
             patch.dict(os.environ, {}, clear=True),
             patch("main.get_db", side_effect=AssertionError("MongoDB accessed")),
             patch(
-                "gemini_service.get_client",
-                side_effect=AssertionError("Gemini accessed"),
+                "claude_service.get_client",
+                side_effect=AssertionError("Claude accessed"),
             ),
             patch("main.analyze_pitch", side_effect=AssertionError("Analysis called")),
             patch("main.ask_pitch_question", side_effect=AssertionError("Chat called")),

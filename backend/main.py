@@ -2,7 +2,7 @@
 Pitch Perfect backend — FastAPI service.
 
 Flow:
-  POST /api/analyze   -> upload video/slides, run Gemini scorecard, persist session
+  POST /api/analyze   -> upload video/slides, transcribe locally + Claude scorecard, persist session
   GET  /api/session/{id} -> fetch a session's scorecard
   POST /api/chat/{id} -> grounded Q&A chat about a specific pitch
   GET  /api/share/{id}-> public, read-only view of a session (for the shareable link)
@@ -22,12 +22,21 @@ import os
 import uuid
 from pathlib import Path
 
+from claude_service import (
+    analyze_pitch,
+    ask_pitch_question,
+    generate_interview_questions,
+    grade_interview_answer,
+    transcribe_answer,
+)
 from db import get_db
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from gemini_service import analyze_pitch, ask_pitch_question
+from fastapi.responses import JSONResponse
+from interview_metrics import answer_metrics
 from pitch_questions import build_investor_rehearsal, extract_claims
 from pydantic import BaseModel, Field, field_validator
+from typing import Literal
 from storage import save_locally, upload_to_gcs
 
 app = FastAPI(title="Pitch Perfect API")
@@ -41,6 +50,15 @@ app.add_middleware(
 )
 
 USE_GCS = os.getenv("USE_GCS", "false").lower() == "true"
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    """Return JSON (not a plain-text page) so the frontend can show the message."""
+    print(f"Unhandled error on {request.url.path}: {exc!r}")
+    return JSONResponse(
+        status_code=500, content={"detail": f"Server error: {type(exc).__name__}"}
+    )
 
 
 class ChatRequest(BaseModel):
@@ -93,7 +111,7 @@ async def analyze(file: UploadFile = File(...)):
     try:
         scorecard = analyze_pitch(raw_bytes, file.filename, file.content_type)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Gemini analysis failed: {e}")
+        raise HTTPException(status_code=502, detail=f"Pitch analysis failed: {e}")
 
     db = get_db()
     db.sessions.insert_one(
@@ -191,3 +209,113 @@ def share(session_id: str):
         "filename": session["filename"],
         "scorecard": session["scorecard"],
     }
+
+
+# ---------------------------------------------------------------------------
+# Mock investor interview
+# ---------------------------------------------------------------------------
+
+
+class AnswerRequest(BaseModel):
+    question_index: int = Field(ge=0)
+    answer: str = Field(min_length=1, max_length=8000)
+    mode: Literal["voice", "text"]
+    seconds: float | None = Field(default=None, ge=0, le=3600)
+
+    @field_validator("answer")
+    @classmethod
+    def nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Answer must contain text")
+        return value.strip()
+
+
+class FeedbackRequest(BaseModel):
+    question_index: int = Field(ge=0)
+
+
+def _load_session(session_id: str) -> dict:
+    session = get_db().sessions.find_one({"_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return session
+
+
+def _interview_question(session: dict, index: int) -> dict:
+    questions = (session.get("interview") or {}).get("questions") or []
+    if index >= len(questions):
+        raise HTTPException(status_code=404, detail="Question not found")
+    return questions[index]
+
+
+@app.post("/api/interview/{session_id}/start")
+def start_interview(session_id: str):
+    session = _load_session(session_id)
+    scorecard = session["scorecard"]
+    rehearsal = build_investor_rehearsal(
+        scorecard.get("transcript", ""), scorecard.get("claims", [])
+    )
+    try:
+        questions = generate_interview_questions(scorecard, rehearsal["missing_topics"])
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not write questions: {e}")
+    get_db().sessions.update_one(
+        {"_id": session_id},
+        {"$set": {"interview": {"questions": questions, "answers": {}}}},
+    )
+    return {"questions": questions}
+
+
+@app.post("/api/interview/{session_id}/transcribe")
+async def transcribe_interview_answer(session_id: str, file: UploadFile = File(...)):
+    _load_session(session_id)
+    raw_bytes = await file.read()
+    if len(raw_bytes) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Recording is too large.")
+    try:
+        text = transcribe_answer(raw_bytes, file.filename or "answer.webm")
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Transcription failed: {e}")
+    if not text.strip():
+        raise HTTPException(
+            status_code=422, detail="No speech detected. Check your mic and try again."
+        )
+    return {"text": text}
+
+
+@app.post("/api/interview/{session_id}/answer")
+def save_interview_answer(session_id: str, req: AnswerRequest):
+    session = _load_session(session_id)
+    _interview_question(session, req.question_index)
+    record = {
+        "answer": req.answer,
+        "mode": req.mode,
+        "metrics": answer_metrics(req.answer, req.mode, req.seconds),
+        "feedback": None,
+    }
+    get_db().sessions.update_one(
+        {"_id": session_id},
+        {"$set": {f"interview.answers.{req.question_index}": record}},
+    )
+    return record
+
+
+@app.post("/api/interview/{session_id}/feedback")
+def interview_feedback(session_id: str, req: FeedbackRequest):
+    session = _load_session(session_id)
+    question = _interview_question(session, req.question_index)
+    record = session["interview"]["answers"].get(str(req.question_index))
+    if not record:
+        raise HTTPException(status_code=409, detail="Answer this question first.")
+    try:
+        feedback = grade_interview_answer(
+            session["scorecard"], question, record["answer"], record["metrics"]
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not grade answer: {e}")
+    feedback["metrics"] = record["metrics"]
+    get_db().sessions.update_one(
+        {"_id": session_id},
+        {"$set": {f"interview.answers.{req.question_index}.feedback": feedback}},
+    )
+    return feedback

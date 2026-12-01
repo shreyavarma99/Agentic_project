@@ -6,6 +6,7 @@ import UploadPage from "./pages/UploadPage";
 import ScorecardPage from "./pages/ScorecardPage";
 import SharePage from "./pages/SharePage";
 import DemoPage from "./pages/DemoPage";
+import InterviewPage from "./pages/InterviewPage";
 import "./index.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
@@ -16,6 +17,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route index element={<UploadPage />} />
           <Route path="demo" element={<DemoPage />} />
           <Route path="results/:sessionId" element={<ScorecardPage />} />
+          <Route path="results/:sessionId/interview" element={<InterviewPage />} />
           <Route path="share/:sessionId" element={<SharePage />} />
         </Route>
       </Routes>

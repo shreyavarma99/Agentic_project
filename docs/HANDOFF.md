@@ -106,7 +106,7 @@ than calling the model again. The capture provenance is supplied by Athulya;
 the regression test independently checks replay behavior, not the historical
 model execution or the recording's transcription accuracy. Never commit keys.
 Store real keys only in SOPS-encrypted files under `secrets/`; run the backend
-through `with-secrets FILE... -- COMMAND` with GEMINI_API_KEY exported by that
+through `with-secrets FILE... -- COMMAND` with ANTHROPIC_API_KEY exported by that
 wrapper. Do not put real keys in `.env`.
 
 Exact quotation establishes transcript provenance, not real-world truth. The
@@ -114,5 +114,6 @@ model-produced transcript itself may be wrong. Keyword coverage may miss synonym
 or detect negated mentions ("we have no revenue model"); `not_detected` is not
 proof of absence, and `detected` is not a quality score. Extractive validation
 rejects paraphrases intentionally. Human review is required for semantic coverage.
-Live video still needs Gemini plus MongoDB and may incur upstream API failures.
+Live video still needs Claude (ANTHROPIC_API_KEY) plus MongoDB, and local
+faster-whisper transcription (first run downloads the Whisper model), and may incur upstream API failures.
 Inherited frontend dependency audit findings remain outside this feature's scope.

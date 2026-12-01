@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { askPitch, getInvestorQuestion, InvestorRehearsal } from "../api";
 
 export default function ChatPanel({ sessionId }: { sessionId: string }) {
@@ -47,7 +48,15 @@ export default function ChatPanel({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="bg-surface border border-white/10 rounded-xl p-5 flex flex-col h-full">
-      <h3 className="font-semibold mb-3">Investor rehearsal</h3>
+      <div className="flex items-center justify-between mb-3">
+        <h3 className="font-semibold">Investor rehearsal</h3>
+        <Link
+          to={`/results/${sessionId}/interview`}
+          className="bg-accent px-4 py-2 rounded-lg text-sm font-medium hover:opacity-90"
+        >
+          Start mock interview →
+        </Link>
+      </div>
 
       <section className="rounded-lg border border-accent/30 bg-accent/5 p-3 mb-4">
         <p className="text-xs uppercase tracking-wide text-accent mb-1">

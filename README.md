@@ -45,7 +45,7 @@ The fastest way to see this work is the Colab notebook — it doesn't need the r
 ## Running the full app locally
 
 Use the credential-free setup in [the handoff](docs/HANDOFF.md). For live video,
-start MongoDB and provide `GEMINI_API_KEY` through the SOPS/`with-secrets` workflow
+start MongoDB and provide `ANTHROPIC_API_KEY` through the SOPS/`with-secrets` workflow
 described there. Do not store real keys in plaintext environment files.
 
 Visit `localhost:5173`, upload a video, and it'll hit the local backend end-to-end.

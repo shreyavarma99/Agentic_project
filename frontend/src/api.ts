@@ -127,3 +127,98 @@ export async function analyzeTranscript(
     throw new Error("Transcript analysis failed. Enter 1–20,000 characters.");
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// Mock investor interview
+// ---------------------------------------------------------------------------
+
+export interface InterviewQuestion {
+  topic: string;
+  question: string;
+  why: string;
+}
+
+export interface AnswerMetrics {
+  mode: "voice" | "text";
+  word_count: number;
+  filler_count: number;
+  fillers: string[];
+  seconds?: number;
+  words_per_minute?: number;
+}
+
+export interface AnswerFeedback {
+  criteria: { name: string; score: number; comment: string }[];
+  strengths: string[];
+  improvements: string[];
+  stronger_answer: string;
+  overall: number | null;
+  metrics: AnswerMetrics;
+}
+
+async function postJson<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return readJson<T>(res);
+}
+
+async function readJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* non-JSON error page */
+  }
+  if (!res.ok) {
+    const detail = (data as { detail?: unknown } | null)?.detail;
+    throw new Error(
+      typeof detail === "string" ? detail : `Request failed (${res.status})`,
+    );
+  }
+  return data as T;
+}
+
+export function startInterview(
+  sessionId: string,
+): Promise<{ questions: InterviewQuestion[] }> {
+  return postJson(`/interview/${sessionId}/start`);
+}
+
+export async function transcribeAnswer(
+  sessionId: string,
+  audio: Blob,
+): Promise<{ text: string }> {
+  const ext = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
+  const form = new FormData();
+  form.append("file", audio, `answer.${ext}`);
+  const res = await fetch(`${API_BASE}/interview/${sessionId}/transcribe`, {
+    method: "POST",
+    body: form,
+  });
+  return readJson(res);
+}
+
+export function saveAnswer(
+  sessionId: string,
+  body: {
+    question_index: number;
+    answer: string;
+    mode: "voice" | "text";
+    seconds?: number;
+  },
+): Promise<{ metrics: AnswerMetrics }> {
+  return postJson(`/interview/${sessionId}/answer`, body);
+}
+
+export function getAnswerFeedback(
+  sessionId: string,
+  questionIndex: number,
+): Promise<AnswerFeedback> {
+  return postJson(`/interview/${sessionId}/feedback`, {
+    question_index: questionIndex,
+  });
+}
