@@ -1,10 +1,28 @@
-import { useState } from "react";
-import { askPitch } from "../api";
+import { useEffect, useState } from "react";
+import { askPitch, getInvestorQuestion, InvestorRehearsal } from "../api";
 
 export default function ChatPanel({ sessionId }: { sessionId: string }) {
   const [messages, setMessages] = useState<{ role: "user" | "ai"; text: string }[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [investorQuestion, setInvestorQuestion] = useState<InvestorRehearsal | null>(null);
+  const [questionError, setQuestionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setInvestorQuestion(null);
+    setQuestionError(null);
+    getInvestorQuestion(sessionId)
+      .then((result) => {
+        if (active) setInvestorQuestion(result);
+      })
+      .catch((error: Error) => {
+        if (active) setQuestionError(error.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
 
   const suggestions = [
     "What would a Google engineer ask me here?",
@@ -29,7 +47,36 @@ export default function ChatPanel({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="bg-surface border border-white/10 rounded-xl p-5 flex flex-col h-full">
-      <h3 className="font-semibold mb-3">Ask my pitch</h3>
+      <h3 className="font-semibold mb-3">Investor rehearsal</h3>
+
+      <section className="rounded-lg border border-accent/30 bg-accent/5 p-3 mb-4">
+        <p className="text-xs uppercase tracking-wide text-accent mb-1">
+          {investorQuestion ? investorQuestion.topic_label : "Pitch-grounded question"}
+        </p>
+        {investorQuestion ? (
+          <>
+            <p className="text-sm text-white/90">{investorQuestion.question}</p>
+            <div className="mt-2 space-y-1">
+              {investorQuestion.validated_claims.map((claim, index) => (
+                <blockquote key={`${claim.topic}-${index}`} className="text-xs text-white/50 border-l border-white/20 pl-2">
+                  {claim.evidence}
+                </blockquote>
+              ))}
+              {investorQuestion.rejected_claims.length > 0 && (
+                <p className="text-xs text-amber-300">
+                  {investorQuestion.rejected_claims.length} unsupported claim(s) excluded.
+                </p>
+              )}
+            </div>
+          </>
+        ) : questionError ? (
+          <p className="text-xs text-amber-300">{questionError}</p>
+        ) : (
+          <p className="text-sm text-white/50">Selecting a question from the pitch...</p>
+        )}
+      </section>
+
+      <h4 className="font-semibold mb-3">Ask my pitch</h4>
 
       {messages.length === 0 && (
         <div className="flex flex-wrap gap-2 mb-4">

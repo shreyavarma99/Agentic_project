@@ -1,5 +1,5 @@
 import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { analyzeFile } from "../api";
 
 export default function UploadPage() {
@@ -71,6 +71,10 @@ export default function UploadPage() {
       </div>
 
       {error && <p className="text-red-400 mt-4 text-sm">{error}</p>}
+
+      <p className="text-sm text-white/50 mt-6">
+        No Gemini key? <Link to="/demo" className="text-accent hover:underline">Replay the recorded investor-question demo</Link>.
+      </p>
     </div>
   );
 }

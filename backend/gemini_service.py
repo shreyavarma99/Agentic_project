@@ -12,6 +12,8 @@ from google import genai
 from google.genai import types
 from google.genai.errors import ServerError
 
+from pitch_questions import REQUIRED_TOPICS
+
 MODEL = "gemini-2.5-flash"
 FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]  # tried in order
 
@@ -57,6 +59,29 @@ def _generate_with_retry(client, **kwargs):
 SCORECARD_SCHEMA = {
     "type": "OBJECT",
     "properties": {
+        "transcript": {
+            "type": "STRING",
+            "description": "A verbatim transcript of the spoken pitch.",
+        },
+        "claims": {
+            "type": "ARRAY",
+            "description": "Only factual claims directly stated in the pitch.",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "topic": {
+                        "type": "STRING",
+                        "enum": list(REQUIRED_TOPICS),
+                    },
+                    "text": {"type": "STRING"},
+                    "evidence": {
+                        "type": "STRING",
+                        "description": "An exact, contiguous excerpt from transcript.",
+                    },
+                },
+                "required": ["topic", "text", "evidence"],
+            },
+        },
         "axes": {
             "type": "ARRAY",
             "items": {
@@ -85,19 +110,27 @@ SCORECARD_SCHEMA = {
         },
         "overall_summary": {"type": "STRING"},
     },
-    "required": ["axes", "overall_summary"],
+    "required": ["transcript", "claims", "axes", "overall_summary"],
 }
 
 SCORECARD_PROMPT = """You are an expert hackathon/pitch coach reviewing a student's pitch video.
 
-Watch and listen to the full video. Score it on exactly these 5 axes: Clarity, Pacing, Technical Depth, Storytelling, Slide Quality.
+Listen to the full video and transcribe the spoken pitch verbatim. Extract factual claims
+that are explicitly stated, assigning each to the closest topic: problem, solution,
+target_market, business_model, traction, or competition. Each claim's evidence must be
+an exact, contiguous excerpt from your transcript. Do not infer missing details, and do
+not add numbers to a claim unless that exact number appears in its evidence.
+
+Score the presentation on exactly these 5 axes: Clarity, Pacing, Technical Depth,
+Storytelling, Slide Quality.
 
 For each axis:
 - Give a score from 1-10
 - Give exactly 2 specific critiques, each grounded to a real timestamp in the video (timestamp_seconds must be an actual moment you observed, not a guess)
 - Give 1 concrete rewrite suggestion
 
-Be specific and honest — reference what was actually said or shown, not generic pitch advice. Then write a 2-3 sentence overall_summary.
+Be specific and honest — reference what was actually said or shown, not generic pitch advice.
+Then write a 2-3 sentence overall_summary.
 """
 
 

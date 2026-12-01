@@ -15,6 +15,27 @@ export interface Axis {
 export interface Scorecard {
   axes: Axis[];
   overall_summary: string;
+  transcript?: string;
+  claims?: PitchClaim[];
+}
+
+export interface PitchClaim {
+  topic: string;
+  text: string;
+  evidence: string;
+}
+
+export interface InvestorRehearsal {
+  topic: string;
+  topic_label: string;
+  question: string;
+  missing_topics: string[];
+  validated_claims: PitchClaim[];
+  rejected_claims: { index: number; reason: string }[];
+}
+
+export interface DemoInvestorRehearsal extends InvestorRehearsal {
+  transcript: string;
 }
 
 export async function analyzeFile(file: File): Promise<{ session_id: string; scorecard: Scorecard }> {
@@ -45,5 +66,20 @@ export async function askPitch(sessionId: string, question: string): Promise<{ a
     body: JSON.stringify({ question }),
   });
   if (!res.ok) throw new Error("Chat failed");
+  return res.json();
+}
+
+export async function getInvestorQuestion(sessionId: string): Promise<InvestorRehearsal> {
+  const res = await fetch(`${API_BASE}/investor-question/${sessionId}`);
+  if (!res.ok) {
+    const body = await res.json();
+    throw new Error(body.detail || "Could not generate an investor question");
+  }
+  return res.json();
+}
+
+export async function getDemoInvestorQuestion(): Promise<DemoInvestorRehearsal> {
+  const res = await fetch(`${API_BASE}/demo/investor-question`);
+  if (!res.ok) throw new Error("Could not load the recorded investor-question demo");
   return res.json();
 }

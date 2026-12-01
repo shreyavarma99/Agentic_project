@@ -18,6 +18,7 @@ load_dotenv()
 import os
 import uuid
 import json
+from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -25,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from gemini_service import analyze_pitch, ask_pitch_question
+from pitch_questions import build_investor_rehearsal
 from storage import upload_to_gcs, save_locally
 from db import get_db
 
@@ -92,6 +94,33 @@ def get_session(session_id: str):
         "session_id": session_id,
         "filename": session["filename"],
         "scorecard": session["scorecard"],
+    }
+
+
+@app.get("/api/investor-question/{session_id}")
+def investor_question(session_id: str):
+    db = get_db()
+    session = db.sessions.find_one({"_id": session_id})
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    scorecard = session["scorecard"]
+    transcript = scorecard.get("transcript")
+    if not isinstance(transcript, str) or not transcript.strip():
+        raise HTTPException(
+            status_code=409,
+            detail="This session has no transcript. Re-analyze the pitch to create one.",
+        )
+    return build_investor_rehearsal(transcript, scorecard.get("claims", []))
+
+
+@app.get("/api/demo/investor-question")
+def demo_investor_question():
+    fixture_path = Path(__file__).parent / "fixtures" / "pitch_missing_revenue.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    return {
+        "transcript": fixture["transcript"],
+        **build_investor_rehearsal(fixture["transcript"], fixture["claims"]),
     }
 
 

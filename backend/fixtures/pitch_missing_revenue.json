@@ -1,0 +1,40 @@
+{
+  "transcript": "University students often waste time searching for open study rooms. StudySpot shows available campus study spaces in one app. We will first target universities with large commuter populations. Our prototype has been tried by 20 students.",
+  "claims": [
+    {
+      "topic": "problem",
+      "text": "Students waste time searching for available study rooms.",
+      "evidence": "University students often waste time searching for open study rooms."
+    },
+    {
+      "topic": "solution",
+      "text": "StudySpot shows available campus study spaces in one app.",
+      "evidence": "StudySpot shows available campus study spaces in one app."
+    },
+    {
+      "topic": "target_market",
+      "text": "The initial customers are universities with large commuter populations.",
+      "evidence": "We will first target universities with large commuter populations."
+    },
+    {
+      "topic": "traction",
+      "text": "The prototype has been tried by 20 students.",
+      "evidence": "Our prototype has been tried by 20 students."
+    },
+    {
+      "topic": "traction",
+      "text": "The prototype has been tried by 200 students.",
+      "evidence": "Our prototype has been tried by 20 students."
+    },
+    {
+      "topic": "business_model",
+      "text": "The company earns $5 per student.",
+      "evidence": "StudySpot shows available campus study spaces in one app."
+    },
+    {
+      "topic": "problem",
+      "text": "Students do not have enough quiet places to study.",
+      "evidence": "Students have no quiet places to study."
+    }
+  ]
+}

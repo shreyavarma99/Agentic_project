@@ -1,4 +1,35 @@
-# Pitch Perfect
+# PitchLab (built on Pitch Perfect)
+
+PitchLab extends Pitch Perfect with a deterministic investor-rehearsal workflow:
+Gemini records the transcript and candidate claims, while backend code validates
+each quoted excerpt and numeric claim, determines which required pitch topics are
+missing, and selects one investor-style question from the first missing topic.
+The existing free-form pitch chat remains available separately.
+
+## Starting point and recorded demo
+
+The upstream base is
+[Navya-Mittal/Pitch_Perfect-Multimodal_AI_Pitch_Coach](https://github.com/Navya-Mittal/Pitch_Perfect-Multimodal_AI_Pitch_Coach)
+at commit `3d08be5b849b8c8fe230c8ebdae87c4d61bd0e4f` (2026-08-18).
+The original MIT license is retained.
+
+Run the app and open `/demo` to replay the frozen structured-response fixture for a pitch
+that omits its revenue model. The replay does not call Gemini, demonstrates the
+generated question and verified excerpts, and shows fabricated claims being
+rejected. The same fixture is used by the backend unit tests:
+
+```bash
+cd backend
+python -m unittest discover -s tests
+```
+
+For a live pitch, configure `GEMINI_API_KEY` as described below and upload a
+video. The analysis now stores a transcript and typed candidate claims alongside
+the original presentation scorecard.
+
+---
+
+## Pitch Perfect upstream application
 
 I built this because I kept running into the same problem: you can practice a pitch or a presentation as many times as you want, but it's genuinely hard to know how it actually lands. You're too close to your own material to catch what's unclear, and reading it off a page doesn't tell you anything about pacing, tone, or whether your slides are pulling their weight.
 
