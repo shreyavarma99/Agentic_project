@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { getSession, Scorecard } from "../api";
 import ScoreCard from "../components/ScoreCard";
 import ChatPanel from "../components/ChatPanel";
@@ -7,13 +7,17 @@ import ChatPanel from "../components/ChatPanel";
 export default function ScorecardPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
+  const [chatHistory, setChatHistory] = useState<{ question: string; answer: string }[]>([]);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!sessionId) return;
     getSession(sessionId)
-      .then((data) => setScorecard(data.scorecard))
+      .then((data) => {
+        setChatHistory(data.chat_history ?? []);
+        setScorecard(data.scorecard);
+      })
       .catch((e) => setError(e.message));
   }, [sessionId]);
 
@@ -49,7 +53,25 @@ export default function ScorecardPage() {
         ))}
       </div>
 
-      <div className="h-96">{sessionId && <ChatPanel sessionId={sessionId} />}</div>
+      <section className="bg-surface border border-accent/30 rounded-xl p-6 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-semibold text-lg">Practice the investor Q&amp;A</h2>
+          <p className="text-sm text-white/60 mt-1">
+            A mock interview with 5 questions about your pitch. Answer by speaking or typing,
+            and get rubric feedback after each one.
+          </p>
+        </div>
+        <Link
+          to={`/results/${sessionId}/interview`}
+          className="shrink-0 bg-accent px-5 py-2.5 rounded-lg font-medium hover:opacity-90 text-center"
+        >
+          Start mock interview
+        </Link>
+      </section>
+
+      <div className="h-[28rem]">
+        {sessionId && <ChatPanel sessionId={sessionId} history={chatHistory} />}
+      </div>
     </div>
   );
 }

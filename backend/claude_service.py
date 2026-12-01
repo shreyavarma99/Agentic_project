@@ -276,20 +276,38 @@ def analyze_pitch(raw_bytes: bytes, filename: str, content_type: str | None) -> 
     return scorecard
 
 
-def ask_pitch_question(file_uri: str, scorecard: dict, question: str) -> str:
-    # Ground on the saved scorecard (already has timestamped citations) instead of
-    # re-processing the video, so each question takes a few seconds.
-    public = {k: v for k, v in scorecard.items() if not k.startswith("_")}
-    system = f"""You already reviewed this person's pitch and produced this scorecard:
-{json.dumps(public)}
+CHAT_HISTORY_TURNS = 10
 
-Answer the user's question using ONLY the scorecard above — its transcript, scores, critiques, and timestamps. If asked to predict interviewer questions, ground them in the specific critiques and timestamps already noted in the scorecard."""
+
+def ask_pitch_question(
+    file_uri: str, scorecard: dict, question: str, history: list | None = None
+) -> str:
+    # Ground on the saved scorecard (transcript plus timestamped critiques) instead of
+    # re-processing the video, so each question takes a few seconds.
+    system = f"""You are a friendly, sharp pitch coach and startup advisor. You reviewed this founder's
+pitch and produced this scorecard (it includes the full transcript of what they said):
+{_public_scorecard(scorecard)}
+
+Answer the founder's questions about their pitch and about the product or startup it describes:
+how to improve the delivery, what investors or judges might ask, positioning, market, business
+model, competitors, next steps, and so on.
+- When you refer to what they said, cite the timestamp or quote from the scorecard.
+- The scorecard is all you know about their product. If a question needs details the pitch did
+  not mention, say what is missing and answer with clearly labelled general advice or
+  questions for them, rather than inventing facts about their product.
+- Be concise and specific; use short paragraphs or bullets."""
+
+    messages: list[dict] = []
+    for turn in (history or [])[-CHAT_HISTORY_TURNS:]:
+        messages.append({"role": "user", "content": turn["question"]})
+        messages.append({"role": "assistant", "content": turn["answer"]})
+    messages.append({"role": "user", "content": question})
 
     response = _create(
         max_tokens=16000,
         output_config={"effort": "medium"},
         system=system,
-        messages=[{"role": "user", "content": question}],
+        messages=messages,
     )
     return _text(response)
 

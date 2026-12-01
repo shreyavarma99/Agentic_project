@@ -90,8 +90,7 @@ export async function askPitch(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question }),
   });
-  if (!res.ok) throw new Error("Chat failed");
-  return res.json();
+  return readJson(res);
 }
 
 export async function getInvestorQuestion(

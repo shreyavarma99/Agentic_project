@@ -62,7 +62,7 @@ async def unhandled_error(request: Request, exc: Exception):
 
 
 class ChatRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=4000)
 
 
 class TranscriptRequest(BaseModel):
@@ -137,6 +137,7 @@ def get_session(session_id: str):
         "session_id": session_id,
         "filename": session["filename"],
         "scorecard": session["scorecard"],
+        "chat_history": session.get("chat_history", []),
     }
 
 
@@ -185,11 +186,15 @@ def chat(session_id: str, req: ChatRequest):
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    answer = ask_pitch_question(
-        file_uri=session["file_uri"],
-        scorecard=session["scorecard"],
-        question=req.question,
-    )
+    try:
+        answer = ask_pitch_question(
+            file_uri=session["file_uri"],
+            scorecard=session["scorecard"],
+            question=req.question,
+            history=session.get("chat_history", []),
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Chat failed: {e}")
 
     db.sessions.update_one(
         {"_id": session_id},
