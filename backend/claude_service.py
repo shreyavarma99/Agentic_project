@@ -16,6 +16,7 @@ import os
 import tempfile
 
 import anthropic
+from delivery import delivery_timeline
 from pitch_questions import REQUIRED_TOPICS
 
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-5")
@@ -145,14 +146,35 @@ def _is_pdf(filename: str, content_type: str | None) -> bool:
     return content_type == "application/pdf" or filename.lower().endswith(".pdf")
 
 
-def _transcribe(path: str) -> tuple[str, list[dict]]:
-    segments, _info = _get_whisper().transcribe(path, vad_filter=True)
+def _transcribe(path: str, with_timeline: bool = False):
+    """Transcribe speech. With with_timeline, also return word-level delivery events."""
+    from faster_whisper import decode_audio
+
+    audio = decode_audio(path)
+    segments, _info = _get_whisper().transcribe(
+        audio, vad_filter=True, word_timestamps=with_timeline
+    )
+    segments = list(segments)
     timed = [
         {"start": seg.start, "end": seg.end, "text": seg.text.strip()}
         for seg in segments
         if seg.text.strip()
     ]
-    return " ".join(s["text"] for s in timed), timed
+    transcript = " ".join(s["text"] for s in timed)
+    if not with_timeline:
+        return transcript, timed, None
+    words = [
+        {"word": w.word, "start": float(w.start), "end": float(w.end)}
+        for seg in segments
+        for w in (seg.words or [])
+    ]
+    return transcript, timed, delivery_timeline(words, audio)
+
+
+def build_timeline(path: str) -> dict:
+    """Delivery timeline for an already-analyzed video (no Claude call)."""
+    _transcript, _timed, timeline = _transcribe(path, with_timeline=True)
+    return timeline
 
 
 def _sample_frames(path: str) -> list[tuple[int, str]]:
@@ -189,8 +211,8 @@ def _sample_frames(path: str) -> list[tuple[int, str]]:
     return frames
 
 
-def _video_content(path: str) -> tuple[str, list[dict]]:
-    transcript, timed = _transcribe(path)
+def _video_content(path: str) -> tuple[str, list[dict], dict]:
+    transcript, timed, timeline = _transcribe(path, with_timeline=True)
     if not transcript:
         raise RuntimeError("No speech was detected in the uploaded video.")
     segment_lines = "\n".join(
@@ -212,7 +234,7 @@ def _video_content(path: str) -> tuple[str, list[dict]]:
             f"<SEGMENTS>\n{segment_lines}\n</SEGMENTS>",
         }
     )
-    return transcript, content
+    return transcript, content, timeline
 
 
 def _pdf_content(raw_bytes: bytes) -> list[dict]:
@@ -250,14 +272,14 @@ def _text(response) -> str:
 
 def analyze_pitch(raw_bytes: bytes, filename: str, content_type: str | None) -> dict:
     if _is_pdf(filename, content_type):
-        transcript, content = "", _pdf_content(raw_bytes)
+        transcript, content, timeline = "", _pdf_content(raw_bytes), None
     else:
         suffix = os.path.splitext(filename)[1] or ".mp4"
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
             tmp.write(raw_bytes)
             tmp_path = tmp.name
         try:
-            transcript, content = _video_content(tmp_path)
+            transcript, content, timeline = _video_content(tmp_path)
         finally:
             os.unlink(tmp_path)
 
@@ -273,6 +295,8 @@ def analyze_pitch(raw_bytes: bytes, filename: str, content_type: str | None) -> 
     scorecard = json.loads(_text(response))
     scorecard["transcript"] = transcript
     scorecard["_model"] = response.model
+    if timeline is not None:
+        scorecard["_timeline"] = timeline
     return scorecard
 
 
@@ -382,7 +406,7 @@ def transcribe_answer(raw_bytes: bytes, filename: str) -> str:
         tmp.write(raw_bytes)
         tmp_path = tmp.name
     try:
-        transcript, _timed = _transcribe(tmp_path)
+        transcript, _timed, _timeline = _transcribe(tmp_path)
     finally:
         os.unlink(tmp_path)
     return transcript

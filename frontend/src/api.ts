@@ -17,6 +17,22 @@ export interface Scorecard {
   overall_summary: string;
   transcript?: string;
   claims?: PitchClaim[];
+  _timeline?: DeliveryTimeline;
+}
+
+export type DeliveryEventType = "filler" | "pause" | "fast" | "noise";
+
+export interface DeliveryTimeline {
+  duration: number;
+  events: { type: DeliveryEventType; start: number; end: number; label: string }[];
+}
+
+export function mediaUrl(sessionId: string) {
+  return `${API_BASE}/session/${sessionId}/media`;
+}
+
+export async function getTimeline(sessionId: string): Promise<DeliveryTimeline> {
+  return readJson(await fetch(`${API_BASE}/session/${sessionId}/timeline`));
 }
 
 export interface PitchClaim {

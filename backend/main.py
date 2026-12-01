@@ -18,13 +18,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import json
+import mimetypes
 import os
+import re
 import uuid
 from pathlib import Path
 
 from claude_service import (
     analyze_pitch,
     ask_pitch_question,
+    build_timeline,
     generate_interview_questions,
     grade_interview_answer,
     transcribe_answer,
@@ -32,7 +35,7 @@ from claude_service import (
 from db import get_db
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from interview_metrics import answer_metrics
 from pitch_questions import build_investor_rehearsal, extract_claims
 from pydantic import BaseModel, Field, field_validator
@@ -139,6 +142,87 @@ def get_session(session_id: str):
         "scorecard": session["scorecard"],
         "chat_history": session.get("chat_history", []),
     }
+
+
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".webm", ".m4v", ".mkv", ".avi"}
+
+
+def _local_video_path(session: dict) -> str:
+    path = session.get("file_uri", "")
+    if path.startswith("gs://"):
+        raise HTTPException(
+            status_code=501, detail="Playback from cloud storage is not set up yet."
+        )
+    if os.path.splitext(path)[1].lower() not in VIDEO_EXTENSIONS or not os.path.isfile(
+        path
+    ):
+        raise HTTPException(status_code=404, detail="No video for this session.")
+    return path
+
+
+@app.get("/api/session/{session_id}/media")
+def session_media(session_id: str, request: Request):
+    """Stream the uploaded video with HTTP Range support so the player can seek."""
+    path = _local_video_path(_load_session(session_id))
+    size = os.path.getsize(path)
+    media_type = mimetypes.guess_type(path)[0] or "video/mp4"
+    headers = {"Accept-Ranges": "bytes"}
+
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)", request.headers.get("range", ""))
+    if not match or (not match.group(1) and not match.group(2)):
+        return StreamingResponse(
+            _file_chunks(path, 0, size - 1),
+            media_type=media_type,
+            headers={**headers, "Content-Length": str(size)},
+        )
+    if match.group(1):
+        start = int(match.group(1))
+        end = min(int(match.group(2)), size - 1) if match.group(2) else size - 1
+    else:  # suffix range: last N bytes
+        start, end = max(0, size - int(match.group(2))), size - 1
+    if start > end or start >= size:
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{size}"})
+    return StreamingResponse(
+        _file_chunks(path, start, end),
+        status_code=206,
+        media_type=media_type,
+        headers={
+            **headers,
+            "Content-Range": f"bytes {start}-{end}/{size}",
+            "Content-Length": str(end - start + 1),
+        },
+    )
+
+
+def _file_chunks(path: str, start: int, end: int, chunk: int = 1024 * 1024):
+    with open(path, "rb") as f:
+        f.seek(start)
+        remaining = end - start + 1
+        while remaining > 0:
+            data = f.read(min(chunk, remaining))
+            if not data:
+                break
+            remaining -= len(data)
+            yield data
+
+
+@app.get("/api/session/{session_id}/timeline")
+def session_timeline(session_id: str):
+    """Delivery markers. Built at upload; older sessions are built once on demand."""
+    session = _load_session(session_id)
+    timeline = session["scorecard"].get("_timeline")
+    if timeline is None:
+        path = _local_video_path(session)
+        try:
+            timeline = build_timeline(path)
+        except Exception as e:
+            raise HTTPException(
+                status_code=502, detail=f"Could not build timeline: {e}"
+            )
+        get_db().sessions.update_one(
+            {"_id": session_id}, {"$set": {"scorecard._timeline": timeline}}
+        )
+    return timeline
 
 
 @app.get("/api/investor-question/{session_id}")

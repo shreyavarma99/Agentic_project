@@ -6,7 +6,13 @@ function scoreColor(score: number) {
   return "text-red-400";
 }
 
-export default function ScoreCard({ axis }: { axis: Axis }) {
+export default function ScoreCard({
+  axis,
+  onSeek,
+}: {
+  axis: Axis;
+  onSeek?: (seconds: number) => void;
+}) {
   return (
     <div className="bg-surface border border-white/10 rounded-xl p-5">
       <div className="flex items-baseline justify-between mb-3">
@@ -16,9 +22,14 @@ export default function ScoreCard({ axis }: { axis: Axis }) {
       <ul className="space-y-2 mb-3">
         {axis.critiques.map((c, i) => (
           <li key={i} className="text-sm text-white/70 flex gap-2">
-            <span className="text-accent font-mono text-xs mt-0.5 shrink-0">
+            <button
+              onClick={() => onSeek?.(Math.max(0, c.timestamp_seconds - 1))}
+              disabled={!onSeek}
+              title={onSeek ? "Jump to this moment" : undefined}
+              className="text-accent font-mono text-xs mt-0.5 shrink-0 enabled:hover:underline"
+            >
               {Math.floor(c.timestamp_seconds / 60)}:{String(c.timestamp_seconds % 60).padStart(2, "0")}
-            </span>
+            </button>
             <span>{c.note}</span>
           </li>
         ))}
