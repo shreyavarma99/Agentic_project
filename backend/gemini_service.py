@@ -14,8 +14,12 @@ from google.genai import types
 from google.genai.errors import ServerError
 from pitch_questions import REQUIRED_TOPICS
 
-MODEL = "gemini-2.5-flash"
-FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]  # tried in order
+MODEL = "gemini-3.6-flash"
+FALLBACK_MODELS = [
+    "gemini-3.6-flash",
+    "gemini-3.7-flash",
+    "gemini-3.5-flash",
+]  # tried in order
 
 _client = None
 
@@ -41,8 +45,8 @@ def _generate_with_retry(client, **kwargs):
         for attempt in range(3):
             try:
                 response = client.models.generate_content(**call_kwargs)
-                if model != FALLBACK_MODELS[0]:
-                    print(f"Succeeded using fallback model: {model}")
+                actual_model = getattr(response, "model_version", None) or model
+                print(f"Gemini analysis succeeded with model: {actual_model}")
                 return response
             except ServerError as e:
                 last_error = e
@@ -178,6 +182,7 @@ def analyze_pitch(raw_bytes: bytes, filename: str, content_type: str) -> dict:
         ),
     )
     scorecard = json.loads(response.text)
+    scorecard["_gemini_model"] = getattr(response, "model_version", None)
     # Stash the Gemini file reference name so /api/chat can reuse it without re-uploading.
     scorecard["_gemini_file_name"] = gfile.name
     return scorecard
