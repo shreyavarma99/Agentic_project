@@ -44,7 +44,16 @@ export interface InvestorRehearsal {
 
 export interface DemoInvestorRehearsal extends InvestorRehearsal {
   transcript: string;
+  provenance?: {
+    kind: "synthetic" | "recorded";
+    description?: string;
+    model?: string;
+    captured_at?: string;
+    source?: string;
+  };
 }
+
+export type DemoFixture = "synthetic" | "recorded";
 
 export async function analyzeFile(
   file: File,
@@ -96,10 +105,13 @@ export async function getInvestorQuestion(
   return res.json();
 }
 
-export async function getDemoInvestorQuestion(): Promise<DemoInvestorRehearsal> {
-  const res = await fetch(`${API_BASE}/demo/investor-question`);
+export async function getDemoInvestorQuestion(
+  fixture: DemoFixture = "synthetic",
+): Promise<DemoInvestorRehearsal> {
+  const suffix = fixture === "recorded" ? "/recorded" : "";
+  const res = await fetch(`${API_BASE}/demo/investor-question${suffix}`);
   if (!res.ok)
-    throw new Error("Could not load the recorded investor-question demo");
+    throw new Error(`Could not load the ${fixture} investor-question demo`);
   return res.json();
 }
 

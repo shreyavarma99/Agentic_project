@@ -24,9 +24,17 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173/demo. The initial example deliberately includes three
-invalid candidates. Paste a new transcript and select Analyze transcript for
-rule-based extraction. Both paths work without MongoDB, Gemini, or storage.
+Open http://localhost:5173/demo. Use the Replay example selector to choose:
+
+- **Synthetic adversarial test data**: hand-authored, with three deliberately
+  invalid candidates; this remains the initial example.
+- **Recorded Gemini analysis — StudySpot**: actual transcript and four original
+  claims recovered from a stored MongoDB scorecard, with model, capture date,
+  and source shown in the UI.
+
+Paste a new transcript and select Analyze transcript for rule-based extraction;
+its results are labeled as typed text, rather than recorded Gemini output.
+All three paths work without MongoDB, Gemini credentials, or storage.
 `npm run build` checks TypeScript and bundles the app.
 
 ## Partner integration contract (version 1)
@@ -34,7 +42,11 @@ rule-based extraction. Both paths work without MongoDB, Gemini, or storage.
 `POST /api/rehearsal/transcript` accepts `{"transcript": "..."}` (1–20,000
 characters, nonblank). It extracts exact sentences using code-owned topic rules.
 `GET /api/demo/investor-question` replays the synthetic fixture, including rejected
-claims. `GET /api/investor-question/{session_id}` validates candidate claims from
+claims. `GET /api/demo/investor-question/recorded` replays
+`backend/fixtures/recorded_missing_revenue.json` through the same
+`build_investor_rehearsal` validator. Both replay routes return the fixture's
+`provenance` metadata unchanged and perform no live service calls.
+`GET /api/investor-question/{session_id}` validates candidate claims from
 a stored video analysis (that route requires the existing MongoDB setup).
 
 All return the same question object:
@@ -65,8 +77,13 @@ detected, probe competition. Questions are fixed templates that introduce no
 pitch-specific figures. Models propose excerpts; code checks shape, topic,
 exact citations, numeric tokens, extractive text, and lexical topic support.
 
-The StudySpot fixture must select business model and reject candidate indices
-4, 5, 6. A full six-topic pitch must have no missing topics and select competition.
+The synthetic StudySpot fixture must select business model and reject candidate
+indices 4, 5, 6. The recorded StudySpot fixture must produce four validated claims,
+zero rejected claims, and detected problem, solution, target market, and traction.
+Business model and competition must be not detected; the question must select
+business model. The HTTP regression test specifies these expectations explicitly,
+clears environment variables, and blocks Gemini and MongoDB entry points during
+replay. Neither fixture's original claims are modified by replay. A full six-topic pitch must have no missing topics and select competition.
 Tests also cover malformed candidates, invented prose, swapped numbers, invalid
 HTTP inputs, and legacy sessions without transcripts. Expected values are manually
 specified, independent of model judgment.
@@ -79,10 +96,15 @@ present at the start of this work; subsequent commits extend that implementation
 Use `git diff pitch-perfect-base..HEAD` to inspect the project contribution.
 
 `backend/fixtures/pitch_missing_revenue.json` is hand-authored, model-shaped test
-data, not a recorded Gemini call. No live Gemini call was made during this work.
-Before describing the video workflow as reproduced or its output as recorded,
-run it with an authorized key and save a reviewed, nonprivate response as a
-fixture with the model name, source input, and capture date. Never commit keys.
+data, not a recorded Gemini call. Separately, Athulya reports successfully running
+the live video analysis with MongoDB and Gemini 3.6 Flash on November 30, 2026.
+`backend/fixtures/recorded_missing_revenue.json` preserves the original returned
+transcript and claims recovered from that stored scorecard, with provenance
+identifying `gemini-3.6-flash`, capture date `2026-11-30`, and the prepared
+StudySpot recording as its source. Offline replay uses this saved data rather
+than calling the model again. The capture provenance is supplied by Athulya;
+the regression test independently checks replay behavior, not the historical
+model execution or the recording's transcription accuracy. Never commit keys.
 Store real keys only in SOPS-encrypted files under `secrets/`; run the backend
 through `with-secrets FILE... -- COMMAND` with GEMINI_API_KEY exported by that
 wrapper. Do not put real keys in `.env`.

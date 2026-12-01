@@ -141,10 +141,21 @@ def investor_question(session_id: str):
 
 @app.get("/api/demo/investor-question")
 def demo_investor_question():
-    fixture_path = Path(__file__).parent / "fixtures" / "pitch_missing_revenue.json"
+    return _replay_fixture("pitch_missing_revenue.json")
+
+
+@app.get("/api/demo/investor-question/recorded")
+def recorded_investor_question():
+    return _replay_fixture("recorded_missing_revenue.json")
+
+
+def _replay_fixture(filename: str):
+    """Replay a fixed local fixture without model, database, or storage access."""
+    fixture_path = Path(__file__).parent / "fixtures" / filename
     fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
     return {
         "transcript": fixture["transcript"],
+        "provenance": fixture["provenance"],
         **build_investor_rehearsal(fixture["transcript"], fixture["claims"]),
     }
 

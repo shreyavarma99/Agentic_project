@@ -1,6 +1,9 @@
 """Exercise actual HTTP validation and routes without Gemini or MongoDB."""
 
+import json
+import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -17,6 +20,55 @@ class RehearsalApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["topic"], "business_model")
         self.assertEqual(len(response.json()["rejected_claims"]), 3)
+        self.assertEqual(response.json()["provenance"]["kind"], "synthetic")
+
+    def test_recorded_replay_without_gemini_or_mongodb(self):
+        fixture_path = (
+            Path(__file__).parents[1] / "fixtures" / "recorded_missing_revenue.json"
+        )
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("main.get_db", side_effect=AssertionError("MongoDB accessed")),
+            patch(
+                "gemini_service.get_client",
+                side_effect=AssertionError("Gemini accessed"),
+            ),
+            patch("main.analyze_pitch", side_effect=AssertionError("Analysis called")),
+            patch("main.ask_pitch_question", side_effect=AssertionError("Chat called")),
+        ):
+            response = self.client.get("/api/demo/investor-question/recorded")
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(len(result["validated_claims"]), 4)
+        self.assertEqual(result["rejected_claims"], [])
+        self.assertEqual(
+            {item["topic"]: item["status"] for item in result["coverage"]},
+            {
+                "problem": "detected",
+                "solution": "detected",
+                "target_market": "detected",
+                "business_model": "not_detected",
+                "traction": "detected",
+                "competition": "not_detected",
+            },
+        )
+        self.assertEqual(result["missing_topics"], ["business_model", "competition"])
+        self.assertEqual(result["topic"], "business_model")
+        self.assertEqual(
+            result["question"],
+            "How will this business generate revenue, and what will customers pay for?",
+        )
+        self.assertEqual(result["transcript"], fixture["transcript"])
+        self.assertEqual(result["validated_claims"], fixture["claims"])
+        self.assertEqual(result["provenance"], fixture["provenance"])
+        self.assertEqual(result["provenance"]["kind"], "recorded")
+        self.assertEqual(result["provenance"]["model"], "gemini-3.6-flash")
+        self.assertEqual(result["provenance"]["captured_at"], "2026-11-30")
+        for claim in result["validated_claims"]:
+            self.assertIn(claim["evidence"], result["transcript"])
+            self.assertIn(claim["text"], claim["evidence"])
 
     def test_transcript_endpoint_returns_evaluator_contract(self):
         with patch("main.get_db", side_effect=AssertionError("Database accessed")):

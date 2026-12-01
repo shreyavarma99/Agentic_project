@@ -1,0 +1,31 @@
+{
+  "provenance": {
+    "kind": "recorded",
+    "model": "gemini-3.6-flash",
+    "captured_at": "2026-11-30",
+    "source": "Prepared StudySpot pitch recording; recovered from the stored MongoDB scorecard"
+  },
+  "transcript": "University students waste time searching for available study rooms. StudySpot shows available campus study spaces in one app. We initially target universities with large commuter populations. 20 students have tried our product.",
+  "claims": [
+    {
+      "topic": "problem",
+      "text": "University students waste time searching for available study rooms.",
+      "evidence": "University students waste time searching for available study rooms."
+    },
+    {
+      "topic": "solution",
+      "text": "StudySpot shows available campus study spaces in one app.",
+      "evidence": "StudySpot shows available campus study spaces in one app."
+    },
+    {
+      "topic": "target_market",
+      "text": "We initially target universities with large commuter populations.",
+      "evidence": "We initially target universities with large commuter populations."
+    },
+    {
+      "topic": "traction",
+      "text": "20 students have tried our product.",
+      "evidence": "20 students have tried our product."
+    }
+  ]
+}
