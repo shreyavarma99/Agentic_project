@@ -59,8 +59,8 @@ export default function DemoPage() {
         PitchLab transcript rehearsal
       </h1>
       <p className="text-sm text-white/50 mb-6">
-        Replay synthetic test data or a captured Gemini analysis. Neither replay
-        calls Gemini, MongoDB, or storage. You can also analyze typed text using
+        Replay synthetic test data or a previously recorded AI analysis. Neither replay
+        calls the AI, MongoDB, or storage. You can also analyze typed text using
         the rule-based fallback.
       </p>
       <label htmlFor="fixture" className="block font-semibold mb-2">
@@ -74,7 +74,7 @@ export default function DemoPage() {
         className="bg-bg border border-white/20 rounded p-3 mb-4"
       >
         <option value="synthetic">Synthetic adversarial test data</option>
-        <option value="recorded">Recorded Gemini analysis — StudySpot</option>
+        <option value="recorded">Recorded AI analysis — StudySpot</option>
       </select>
       {fixtureLoading && <p role="status">Loading pitch fixture...</p>}
       {error && (
@@ -86,10 +86,10 @@ export default function DemoPage() {
         <>
           <p className="text-sm text-accent mb-4">
             {demo.provenance?.kind === "recorded"
-              ? `Recorded Gemini data · ${demo.provenance.model} · captured ${demo.provenance.captured_at}. ${demo.provenance.source}`
+              ? `Recorded AI analysis · captured ${demo.provenance.captured_at}. ${demo.provenance.source}`
               : demo.provenance?.kind === "synthetic"
                 ? "Synthetic test data: hand-authored, with three deliberately invalid claims. Not a recorded model response."
-                : "Typed transcript: rule-based extraction. No Gemini analysis was performed."}
+                : "Typed transcript: rule-based extraction. No AI analysis was performed."}
           </p>
 
           <section className="bg-surface border border-white/10 rounded-xl p-5 mb-4">
