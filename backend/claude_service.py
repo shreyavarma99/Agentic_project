@@ -20,13 +20,18 @@ from delivery import delivery_timeline
 from pitch_questions import REQUIRED_TOPICS
 
 MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-5")
-WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "base")
+# Pitches use "small": it hears far more "um"s and repeated words than "base",
+# which the delivery timeline depends on. It is slower (~1x real time on CPU), so
+# short interview answers keep the faster "base" model.
+WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
+ANSWER_WHISPER_MODEL = os.environ.get("ANSWER_WHISPER_MODEL", "base")
 FRAME_COUNT = 12  # frames sampled across the whole video
+FILLER_PROMPT = "Umm, so, uh, let me think. Hmm, okay. Um, here's, uh, what we built."
 FRAME_MAX_WIDTH = 1024
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 _client = None
-_whisper = None
+_whisper: dict = {}
 
 
 def get_client() -> anthropic.Anthropic:
@@ -38,13 +43,12 @@ def get_client() -> anthropic.Anthropic:
     return _client
 
 
-def _get_whisper():
-    global _whisper
-    if _whisper is None:
+def _get_whisper(name: str = WHISPER_MODEL):
+    if name not in _whisper:
         from faster_whisper import WhisperModel  # heavy import; load on first use
 
-        _whisper = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
-    return _whisper
+        _whisper[name] = WhisperModel(name, device="cpu", compute_type="int8")
+    return _whisper[name]
 
 
 SCORECARD_SCHEMA = {
@@ -146,13 +150,18 @@ def _is_pdf(filename: str, content_type: str | None) -> bool:
     return content_type == "application/pdf" or filename.lower().endswith(".pdf")
 
 
-def _transcribe(path: str, with_timeline: bool = False):
+def _transcribe(path: str, with_timeline: bool = False, model: str = WHISPER_MODEL):
     """Transcribe speech. With with_timeline, also return word-level delivery events."""
     from faster_whisper import decode_audio
 
     audio = decode_audio(path)
-    segments, _info = _get_whisper().transcribe(
-        audio, vad_filter=True, word_timestamps=with_timeline
+    segments, _info = _get_whisper(model).transcribe(
+        audio,
+        vad_filter=True,
+        word_timestamps=with_timeline,
+        # Whisper writes "clean" text and silently drops fillers. A prompt that
+        # already contains disfluencies nudges it to keep the "um"s and "uh"s.
+        initial_prompt=FILLER_PROMPT,
     )
     segments = list(segments)
     timed = [
@@ -406,7 +415,7 @@ def transcribe_answer(raw_bytes: bytes, filename: str) -> str:
         tmp.write(raw_bytes)
         tmp_path = tmp.name
     try:
-        transcript, _timed, _timeline = _transcribe(tmp_path)
+        transcript, _timed, _timeline = _transcribe(tmp_path, model=ANSWER_WHISPER_MODEL)
     finally:
         os.unlink(tmp_path)
     return transcript
